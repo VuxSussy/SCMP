@@ -1,5 +1,6 @@
 #include "Writer/SettingsMenu.h"
 #include "Writer/NcursesWriter.h"
+#include "Writer/TerminalText.h"
 #include "Utils/ConfigurationUtils.h"
 
 #include <algorithm>
@@ -139,7 +140,7 @@ bool scmp::edit_settings(const std::string &config_path, const volatile std::sig
         int result = ERR;
         do
         {
-            result = get_wch(&key);
+            result = read_terminal_wide_key(key);
         } while (result == ERR && !interrupted);
         if (interrupted)
         {

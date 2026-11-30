@@ -2,8 +2,65 @@
 
 #include <algorithm>
 #include <climits>
+#include <cstdio>
 #include <cwchar>
 #include <cwctype>
+#include <unistd.h>
+
+namespace
+{
+constexpr int focus_in = KEY_MAX + 1;
+constexpr int focus_out = KEY_MAX + 2;
+bool terminal_focused = true;
+
+bool consume_focus_key(int key)
+{
+    if (key != focus_in && key != focus_out)
+    {
+        return false;
+    }
+    terminal_focused = key == focus_in;
+    return true;
+}
+}
+
+scmp::TerminalFocus::TerminalFocus()
+{
+    terminal_focused = true;
+    if (isatty(STDIN_FILENO) && isatty(STDOUT_FILENO) &&
+        define_key("\033[I", focus_in) == OK && define_key("\033[O", focus_out) == OK)
+    {
+        m_reporting = true;
+        std::fputs("\033[?1004h", stdout);
+        std::fflush(stdout);
+    }
+}
+
+scmp::TerminalFocus::~TerminalFocus()
+{
+    if (m_reporting)
+    {
+        std::fputs("\033[?1004l", stdout);
+        std::fflush(stdout);
+    }
+}
+
+bool scmp::TerminalFocus::focused() const
+{
+    return terminal_focused;
+}
+
+int scmp::read_terminal_key()
+{
+    const int key = getch();
+    return consume_focus_key(key) ? ERR : key;
+}
+
+int scmp::read_terminal_wide_key(wint_t &key)
+{
+    const int result = get_wch(&key);
+    return result == KEY_CODE_YES && consume_focus_key(key) ? ERR : result;
+}
 
 void scmp::draw_text(WINDOW *window, int row, int column, int width, const std::string &text, int style,
                     NcursesWriter *writer)
@@ -66,7 +123,7 @@ bool scmp::prompt_text(std::string &value, const char *title, const char *hint,
         refresh();
 
         wint_t key = 0;
-        const int result = get_wch(&key);
+        const int result = read_terminal_wide_key(key);
         if (result == ERR)
         {
             continue;

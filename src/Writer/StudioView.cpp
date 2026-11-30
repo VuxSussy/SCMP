@@ -294,7 +294,7 @@ bool scmp::StudioView::choose_theme(const volatile std::sig_atomic_t &interrupte
         }
         draw_text(stdscr, LINES - 1, 2, COLS - 4, "j/k select   Enter apply   Esc back", A_DIM);
         refresh();
-        const int key = getch();
+        const int key = read_terminal_key();
         if (key == 27 || key == 'q') return false;
         if ((key == KEY_UP || key == 'k') && selected > 0) --selected;
         if ((key == KEY_DOWN || key == 'j') && selected + 1 < count) ++selected;
@@ -832,7 +832,7 @@ bool scmp::StudioView::show_help(const volatile std::sig_atomic_t &interrupted)
         }
         draw_label(stdscr, LINES - 1, 0, COLS, "press any key to return", gray());
         refresh();
-        if (getch() != ERR) return true;
+        if (read_terminal_key() != ERR) return true;
     }
     return false;
 }

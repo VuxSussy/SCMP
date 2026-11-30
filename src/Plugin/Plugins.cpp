@@ -234,7 +234,7 @@ void scmp::Plugins::menu(const std::string &config_path, const volatile std::sig
         draw_text(stdscr, LINES - 1, 2, COLS - 4, "↑↓ browse  Enter toggle  r reload  q back", A_REVERSE);
         refresh();
 
-        const int key = getch();
+        const int key = read_terminal_key();
         if (key == 'q' || key == 27 || key == 'P')
         {
             return;

@@ -87,7 +87,7 @@ bool manage_folders(scmp::MusicSession &music, const std::string &config_path,
         if (!message.empty()) draw_text(stdscr, LINES - 3, 2, COLS - 4, message, A_BOLD);
         draw_text(stdscr, LINES - 1, 2, COLS - 4, "j/k select   Enter open   a add folder   d remove   Esc back", A_DIM);
         refresh();
-        const int key = getch();
+        const int key = scmp::read_terminal_key();
         if (key == 27 || key == 'q') return changed;
         if ((key == KEY_UP || key == 'k') && selected > 0) --selected;
         if ((key == KEY_DOWN || key == 'j') && selected + 1 < playlists.size()) ++selected;
@@ -273,6 +273,7 @@ bool scmp::Visualizer::run(const std::string &config_path, std::string &mode, Vi
                            std::string &theme, std::string &layout, const volatile std::sig_atomic_t &interrupted)
 {
     NcursesWriter writer(&m_settings);
+    TerminalFocus focus;
     StudioView studio(m_settings.workspace, writer);
     studio.restore_theme(theme);
     studio.restore_layout(layout);
@@ -283,6 +284,7 @@ bool scmp::Visualizer::run(const std::string &config_path, std::string &mode, Vi
 
     using Clock = std::chrono::steady_clock;
     const auto period = std::chrono::microseconds(1000000 / m_settings.get_fps());
+    constexpr auto background_period = std::chrono::milliseconds(100);
     const auto rotation = std::chrono::seconds(m_settings.get_rotation_interval());
     auto last_rotation = Clock::now();
     auto next_frame = last_rotation;
@@ -316,8 +318,13 @@ bool scmp::Visualizer::run(const std::string &config_path, std::string &mode, Vi
     {
         auto *lava = dynamic_cast<LavaTransformer *>(m_transformers[current].get());
         mouse.set(view == ViewMode::Visualizer && lava != nullptr);
-        timeout(10);
-        const int key = getch();
+        const bool was_focused = focus.focused();
+        timeout(was_focused ? 10 : background_period.count());
+        const int key = read_terminal_key();
+        if (!was_focused && focus.focused())
+        {
+            next_frame = Clock::now();
+        }
         if (key == 'q')
         {
             break;
@@ -505,8 +512,7 @@ bool scmp::Visualizer::run(const std::string &config_path, std::string &mode, Vi
         {
             continue;
         }
-        next_frame = std::max(next_frame + period, now);
-        writer.set_surface(nullptr);
+        next_frame = focus.focused() ? std::max(next_frame + period, now) : now + background_period;
 
         auto *player = m_music.player();
         const bool has_local_track = player && player->duration() > 0;
@@ -527,6 +533,11 @@ bool scmp::Visualizer::run(const std::string &config_path, std::string &mode, Vi
             media.update(nullptr);
             plugins.now_playing(nullptr);
         }
+        if (!focus.focused())
+        {
+            continue;
+        }
+        writer.set_surface(nullptr);
         if (has_local_track != using_local_audio)
         {
             using_local_audio = has_local_track;
