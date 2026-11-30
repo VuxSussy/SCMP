@@ -39,8 +39,11 @@ const carp = (cols, rows, t, i) => {
     field: (gx, gy) => {
       const wx = ox + gx + .5, wy = oy + gy + .5;
       let u = 0, d = Infinity;
-      spine.forEach(([px, py], j) => { const e = Math.hypot(wx - px, wy - py); if (e < d) { d = e; u = j; } });
-      d /= z;
+      for (let j = 0; j < spine.length; j++) {
+        const ex = wx - spine[j][0], ey = wy - spine[j][1], e = ex * ex + ey * ey;
+        if (e < d) { d = e; u = j; }
+      }
+      d = Math.hypot(wx - spine[u][0], wy - spine[u][1]) / z;
       const [nx, ny] = norm[u], dx = (wx - spine[u][0]) / z, dy = (wy - spine[u][1]) / z;
       const v = dx * nx + dy * ny - swish(u), av = Math.abs(v), seed = { sx: u + i * 40, sy: Math.round(v * 1.5) };
       if (u < CARP_R.length && av <= CARP_R[u] && d <= CARP_R[u] + 1) {
@@ -66,17 +69,20 @@ const LILY_PAL = {
   petal: { bg: '#f28bb8', fg: '#8a2d55', a: .95 }, inner: { bg: '#f9c3da', fg: '#a2466e', a: .95 }, heart: { bg: '#f6d03f', fg: '#7a5a08', a: .97 },
   shadow: { bg: '#0b3430', fg: '#0b3430', ch: '', a: .35 },
 };
-const lilyAt = (x, y, cols, rows, t) => {
-  const W = cols - SIDE;
-  for (const [fx, fy, r] of LOTUS) {
-    const cx = SIDE + fx * W, cy = fy * rows, dx = x + .5 - cx, dy = y + .5 - cy, d = Math.hypot(dx, dy), th = Math.atan2(dy, dx);
-    const p = r * (.55 + .45 * Math.abs(Math.cos(4 * th + fx * 9))) * (1 + .07 * Math.sin(t * .8 + fx * 5));
+const lilyAt = (x, y, flowers, pads) => {
+  for (const [cx, cy, r, phase, pulse, limit] of flowers) {
+    const dx = x + .5 - cx, dy = y + .5 - cy;
+    if (Math.abs(dx) > limit || Math.abs(dy) > limit) continue;
+    const d = Math.hypot(dx, dy), th = Math.atan2(dy, dx);
+    const p = r * (.55 + .45 * Math.abs(Math.cos(4 * th + phase))) * pulse;
     if (d < .9) return LILY_PAL.heart;
     if (d < p * .55) return LILY_PAL.inner;
     if (d < p) return LILY_PAL.petal;
   }
-  for (const [fx, fy, r, notch] of LILIES) {
-    const cx = SIDE + fx * W, cy = fy * rows, dx = x + .5 - cx, dy = y + .5 - cy, d = Math.hypot(dx, dy);
+  for (const [cx, cy, r, notch] of pads) {
+    const dx = x + .5 - cx, dy = y + .5 - cy;
+    if (Math.abs(dx) > r || Math.abs(dy) > r) continue;
+    const d = Math.hypot(dx, dy);
     if (d > r) continue;
     const th = Math.atan2(dy, dx), off = Math.abs(((th - notch) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI);
     if (off < .3 && d > .4) continue;
@@ -87,19 +93,33 @@ const lilyAt = (x, y, cols, rows, t) => {
 };
 
 SCENES['koi-pond'] = {
-  cell: (x, y, cols, rows, t) => {
-    const lily = lilyAt(x, y, cols, rows, t);
-    if (lily) return lily;
-    if (lilyAt(x - 1, y - 1, cols, rows, t)) return LILY_PAL.shadow;
-    if (hash(x - Math.floor(t * .3), y + Math.floor(t * .12), 77) < .004) return { bg: '#f4b6cc', fg: '#8a2d55', a: .85 };
-    for (let i = 0; i < 5; i++) {
-      const rr = (t * 1.6 + i * 3.7) % 10, d = Math.hypot(x - (SIDE + hash(i, 61) * (cols - SIDE)), y - hash(i, 62) * rows);
-      if ((Math.abs(d - rr) < .5 || Math.abs(d - rr + 2.2) < .5) && hash(x, y, 63) < .7) return { ch: 'o', fg: '#d6f1e8', a: .4 * (1 - rr / 10) };
-    }
-    const deep = ell(x, y, SIDE + (cols - SIDE) * .5, rows * .45, (cols - SIDE) * .2, rows * .28);
-    if (deep < 1) return { bg: '#0d3a38', fg: '#0d3a38', ch: '', a: .45 * (1 - deep) };
-    if (hash(x, y, 71) < .03) return { ch: 'abcdeghkmnopqtu_.*'[Math.floor(hash(x, y, 72) * 18)], fg: '#cfeee6', a: .2 };
-    return twinkle(x, y, t, '#e8fbf6', .004);
+  prepareCell: (cols, rows, t) => {
+    const width = cols - SIDE;
+    const flowers = LOTUS.map(([fx, fy, r]) => {
+      const pulse = 1 + .07 * Math.sin(t * .8 + fx * 5);
+      return [SIDE + fx * width, fy * rows, r, fx * 9, pulse, Math.max(.9, r * pulse)];
+    });
+    const pads = LILIES.map(([fx, fy, r, notch]) => [SIDE + fx * width, fy * rows, r, notch]);
+    const ripples = Array.from({ length: 5 }, (_, i) => [
+      SIDE + hash(i, 61) * width, hash(i, 62) * rows, (t * 1.6 + i * 3.7) % 10,
+    ]);
+    const petalX = Math.floor(t * .3), petalY = Math.floor(t * .12);
+    return (x, y) => {
+      const lily = lilyAt(x, y, flowers, pads);
+      if (lily) return lily;
+      if (lilyAt(x - 1, y - 1, flowers, pads)) return LILY_PAL.shadow;
+      if (hash(x - petalX, y + petalY, 77) < .004) return { bg: '#f4b6cc', fg: '#8a2d55', a: .85 };
+      for (const [cx, cy, r] of ripples) {
+        const dx = x - cx, dy = y - cy;
+        if (Math.abs(dx) > r + .5 || Math.abs(dy) > r + .5) continue;
+        const d = Math.hypot(dx, dy);
+        if ((Math.abs(d - r) < .5 || Math.abs(d - r + 2.2) < .5) && hash(x, y, 63) < .7) return { ch: 'o', fg: '#d6f1e8', a: .4 * (1 - r / 10) };
+      }
+      const deep = ell(x, y, SIDE + width * .5, rows * .45, width * .2, rows * .28);
+      if (deep < 1) return { bg: '#0d3a38', fg: '#0d3a38', ch: '', a: .45 * (1 - deep) };
+      if (hash(x, y, 71) < .03) return { ch: 'abcdeghkmnopqtu_.*'[Math.floor(hash(x, y, 72) * 18)], fg: '#cfeee6', a: .2 };
+      return twinkle(x, y, t, '#e8fbf6', .004);
+    };
   },
   sprites: (cols, rows, t) => [0, 1, 2].map(i => carp(cols, rows, t, i)),
 };

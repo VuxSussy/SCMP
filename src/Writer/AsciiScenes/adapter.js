@@ -36,6 +36,7 @@ function visWallpaper(name, cols, rows, t) {
   const data = new Uint32Array(cols * rows * 2);
   const [colors, centerX, centerY] = skyStops[name];
   const [a, b, c] = colors.map(color);
+  const drawCell = scene.prepareCell?.(cols, rows, t) ?? scene.cell;
   const put = (x, y, cell, gx, gy, opacity = 1) => {
     if (!cell || x < 0 || x >= cols || y < 0 || y >= rows) return;
     const index = (y * cols + x) * 2;
@@ -56,7 +57,7 @@ function visWallpaper(name, cols, rows, t) {
       const index = (y * cols + x) * 2;
       data[index] = sky;
       data[index + 1] = (46 << 24) | interpolate(sky, 0xb4c8f0, .08);
-      put(x, y, scene.cell?.(x, y, cols, rows, t), x, y);
+      put(x, y, drawCell?.(x, y, cols, rows, t), x, y);
     }
   }
   for (const sprite of scene.sprites?.(cols, rows, t) ?? []) {
